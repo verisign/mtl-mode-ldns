@@ -23,14 +23,14 @@
 #ifdef USE_DSA
 #include <openssl/dsa.h>
 #endif
-#ifndef OPENSSL_NO_ENGINE
+#if defined(HAVE_OPENSSL_ENGINE_H) && !defined(OPENSSL_NO_ENGINE)
 #include <openssl/engine.h>
+#else
+#  ifndef OPENSSL_NO_ENGINE
+#  define OPENSSL_NO_ENGINE
+#  endif
 #endif
 #endif /* HAVE_SSL */
-
-#ifdef PQC_ALGO_SIGS
-#include <oqs/sig.h>
-#endif
 
 #ifdef PQC_ALGO_MTL
 #include <mtllib/mtl.h>
@@ -53,10 +53,10 @@ ldns_lookup_table ldns_signing_algorithms[] = {
         { LDNS_SIGN_ECDSAP384SHA384, "ECDSAP384SHA384" },
 #endif
 #ifdef USE_ED25519
-        { LDNS_SIGN_ED25519, "ED25519" },
+	{ LDNS_SIGN_ED25519, "ED25519" },
 #endif
 #ifdef USE_ED448
-        { LDNS_SIGN_ED448, "ED448" },
+	{ LDNS_SIGN_ED448, "ED448" },
 #endif
 #ifdef USE_DSA
         { LDNS_SIGN_DSA, "DSA" },
@@ -68,9 +68,6 @@ ldns_lookup_table ldns_signing_algorithms[] = {
         { LDNS_SIGN_HMACSHA224, "hmac-sha224" },
         { LDNS_SIGN_HMACSHA384, "hmac-sha384" },
         { LDNS_SIGN_HMACSHA512, "hmac-sha512" },
-#ifdef PQC_ALGO_FL_DSA
-        { LDNS_SIGN_FL_DSA_512, "FL_DSA_512"},
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
         { LDNS_SIGN_ML_DSA_44, "ML_DSA_44"},
 #endif
@@ -80,29 +77,20 @@ ldns_lookup_table ldns_signing_algorithms[] = {
 #ifdef PQC_ALGO_ML_DSA_87
         { LDNS_SIGN_ML_DSA_87, "ML_DSA_87"},
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        { LDNS_SIGN_SLH_DSA_SHA2_128s, "SLH_DSA_PURE_SHA2_128S"},
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
         { LDNS_SIGN_SLH_DSA_SHAKE_128s, "SLH_DSA_PURE_SHAKE_128S"},
 #endif        		
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-		{ LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128, "Falcon-padded-512-MTL-SHAKE-128"},
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
-        { LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128, "ML-DSA-44-MTL-SHAKE-128"},
+        { LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128, "MTL-ML-DSA-44"},
 #endif
 #ifdef PQC_ALGO_ML_DSA_65_MTL_SHAKE
-        { LDNS_SIGN_ML_DSA_65_MTL_SHAKE_128, "ML-DSA-65-MTL-SHAKE-128"},
+        { LDNS_SIGN_ML_DSA_65_MTL_SHAKE_128, "MTL-ML-DSA-65"},
 #endif
 #ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
-        { LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128, "ML-DSA-87-MTL-SHAKE-128"},
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2 
-        { LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128, "SLH-DSA-SHA2-128s-MTL-SHA2-128"},
+        { LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128, "MTL-ML-DSA-87"},
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
-        { LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128, "SLH-DSA-SHAKE-128s-MTL-SHAKE-128"},
+        { LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128, "MTL-SLH-DSA-SHAKE-128s"},
 #endif
         { 0, NULL }
 };
@@ -161,23 +149,19 @@ ldns_key_new_frm_engine(ldns_key **key, ENGINE *e, char *key_id, ldns_algorithm 
 	k = ldns_key_new();
         if(!k) return LDNS_STATUS_MEM_ERR;
 #ifndef S_SPLINT_S
-	k->_key.key = ENGINE_load_private_key(e, key_id, UI_OpenSSL(), NULL);
-        if(!k->_key.key) {
-                ldns_key_free(k);
-                return LDNS_STATUS_ERR;
-        }
 	ldns_key_set_algorithm(k, (ldns_signing_algorithm) alg);
+	k->_key.key = ENGINE_load_private_key(e, key_id, UI_OpenSSL(), NULL);
 	if (!k->_key.key) {
                 ldns_key_free(k);
 		return LDNS_STATUS_ENGINE_KEY_NOT_LOADED;
-	} 
+	}
 #endif /* splint */
 	*key = k;
 	return LDNS_STATUS_OK;
 }
 #endif
 
-#ifdef USE_GOST
+#if defined(USE_GOST) && !defined(OPENSSL_NO_ENGINE)
 /** store GOST engine reference loaded into OpenSSL library */
 ENGINE* ldns_gost_engine = NULL;
 
@@ -460,13 +444,41 @@ ldns_key_new_frm_fp_ed448_l(FILE* fp, int* line_nr)
 
 #if defined(PQC_ALGO_SIGS)
 //load a liboqs (private) key from a file pointer
-static oqs_key*
-ldns_key_new_frm_fp_oqs_l(FILE* fp, char* algorithm) {
-    char key_str[LDNS_MAX_PACKETLEN];      
+const char*
+ldns_pqc_algorithm_name(ldns_signing_algorithm alg) 
+{
+	switch (alg) {
+		#ifdef PQC_ALGO_ML_DSA_44
+		case LDNS_SIGN_ML_DSA_44: return PQC_ALGO_ML_DSA_44_SCHEME;
+		#endif
+		#ifdef PQC_ALGO_ML_DSA_65
+		case LDNS_SIGN_ML_DSA_65: return PQC_ALGO_ML_DSA_65_SCHEME;
+		#endif
+		#ifdef PQC_ALGO_ML_DSA_87
+		case LDNS_SIGN_ML_DSA_87: return PQC_ALGO_ML_DSA_87_SCHEME;
+		#endif
+		#ifdef PQC_ALGO_SLH_DSA_SHAKE
+		case LDNS_SIGN_SLH_DSA_SHAKE_128s: return PQC_ALGO_SLH_DSA_SHAKE_SCHEME;
+		#endif
+		default: return NULL;
+	}
+}
+#endif
+
+#if defined(PQC_ALGO_SIGS)
+static EVP_PKEY*
+ldns_key_new_frm_fp_pqc_l(FILE* fp, const char* algorithm)
+{
+    char key_str[LDNS_MAX_PACKETLEN]; 
     ldns_rdf* b64rdf = NULL;
     ldns_buffer* key_buffer = NULL;
-    oqs_key* priv_key = NULL;
-    size_t algo_len = 0;	
+	EVP_PKEY* pkey = NULL;
+	uint8_t* sk = NULL;
+	uint8_t* pk = NULL;
+	uint8_t* derived_pk = NULL;
+	uint32_t sk_len = 0;
+	uint32_t pk_len = 0;
+	size_t derived_pk_len = 0;
 
     if (ldns_fget_keyword_data_l(fp, "Key", ": ", key_str, "\n",
         sizeof(key_str), NULL) == -1) {
@@ -479,34 +491,58 @@ ldns_key_new_frm_fp_oqs_l(FILE* fp, char* algorithm) {
     }
 
     key_buffer = ldns_buffer_new(LDNS_MAX_PACKETLEN);
+	if (key_buffer == NULL) {
+		ldns_rdf_deep_free(b64rdf);
+		return NULL;
+	}
     ldns_buffer_write(key_buffer, ldns_rdf_data(b64rdf), ldns_rdf_size(b64rdf));
     ldns_buffer_rewind(key_buffer);
 	ldns_rdf_deep_free(b64rdf);
 
-    priv_key = calloc(1,sizeof(oqs_key));
-    
-    // Read the fields from the buffer
-    // Read underlying signature secret key
-    priv_key->sk_len = ldns_buffer_read_u32(key_buffer);  
-    priv_key->sk = calloc(priv_key->sk_len, 1);
-    ldns_buffer_read(key_buffer, priv_key->sk, priv_key->sk_len); 
-
-    // Read underlying signature public key
-    priv_key->pk_len = ldns_buffer_read_u32(key_buffer);
-    priv_key->pk = calloc(priv_key->pk_len, 1);
-    ldns_buffer_read(key_buffer, priv_key->pk, priv_key->pk_len);
-	ldns_buffer_free(key_buffer);
-
-	algo_len = strlen(algorithm)+1;
-	if(algo_len > 1024) {
-        fprintf(stderr, "ERROR Algorithm string is invalid\n");		
-		free(priv_key);
-		return NULL;
+	// Read the secret, then public key
+	if (ldns_buffer_available(key_buffer, 4)) {
+		sk_len = ldns_buffer_read_u32(key_buffer);
 	}
-    priv_key->alg_id = calloc(1, algo_len);
-    strcpy(priv_key->alg_id, algorithm);
+	if ((sk_len == 0) || !ldns_buffer_available(key_buffer, sk_len) || ((sk = malloc(sk_len)) ==NULL)) {
+		goto done;
+	}
+	ldns_buffer_read(key_buffer, sk, sk_len);
+	if (ldns_buffer_available(key_buffer, 4)) {
+		pk_len = ldns_buffer_read_u32(key_buffer);
+	}
+	if ((pk_len == 0) || !ldns_buffer_available(key_buffer, pk_len) || ((pk = malloc(pk_len)) ==NULL)) {
+		goto done;
+	}
+	ldns_buffer_read(key_buffer, pk, pk_len);
 
-    return priv_key;
+	pkey = EVP_PKEY_new_raw_private_key_ex(NULL, algorithm, NULL, sk, sk_len);
+	if (pkey == NULL) {
+		printf("Error - unable to load %s private key\n", algorithm);
+		goto done;
+	}
+
+	// the stored pk must match the derived one
+	if ((EVP_PKEY_get_raw_public_key(pkey, NULL, &derived_pk_len) != 1) ||
+		(derived_pk_len != pk_len) ||
+		((derived_pk = malloc(derived_pk_len)) == NULL) ||
+		(EVP_PKEY_get_raw_public_key(pkey, derived_pk, &derived_pk_len) != 1) ||
+		(memcmp(derived_pk, pk, pk_len) != 0)) 
+	{
+		printf("Error - %s pk does not match the sk\n", algorithm);
+		EVP_PKEY_free(pkey);
+		pkey = NULL;
+	}
+
+	// goto not my preference...cleanup later
+	done:
+		if (sk != NULL) {
+			OPENSSL_cleanse(sk, sk_len);
+			free(sk);
+		}
+		free(pk);
+		free(derived_pk);
+		ldns_buffer_free(key_buffer);
+		return pkey;
 }
 #endif
 
@@ -734,12 +770,6 @@ ldns_key_new_frm_fp_l(ldns_key **key, FILE *fp, int *line_nr)
 	if (strncmp(d, "165 HMAC-SHA512", 4) == 0) {
 		alg = LDNS_SIGN_HMACSHA512;
 	}
-#ifdef PQC_ALGO_FL_DSA
-    snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_FL_DSA_512);
-    if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
-        alg = LDNS_SIGN_FL_DSA_512;
-    }
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
     snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_ML_DSA_44);
     if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
@@ -758,24 +788,12 @@ ldns_key_new_frm_fp_l(ldns_key **key, FILE *fp, int *line_nr)
         alg = LDNS_SIGN_ML_DSA_87;
     }
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-    snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_SLH_DSA_SHA2_128s);
-    if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
-        alg = LDNS_SIGN_SLH_DSA_SHA2_128s;
-    }   
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
     snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_SLH_DSA_SHAKE_128s);
     if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
         alg = LDNS_SIGN_SLH_DSA_SHAKE_128s;
     }       
 #endif        	
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128);
-    if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
-        alg = LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128;
-    }
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128);
     if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
@@ -793,12 +811,6 @@ ldns_key_new_frm_fp_l(ldns_key **key, FILE *fp, int *line_nr)
     if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
         alg = LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128;
     }
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128);
-    if (strncmp(d, alg_id, strlen(alg_id)) == 0) {    
-        alg = LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128;
-    }   
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     snprintf(&alg_id[0], 5, "%d ", LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128);
@@ -914,52 +926,51 @@ ldns_key_new_frm_fp_l(ldns_key **key, FILE *fp, int *line_nr)
 #endif /* splint */
 			break;
 #endif
-#ifdef PQC_ALGO_FL_DSA
-        case LDNS_SIGN_FL_DSA_512:
-            ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_FL_DSA_SCHEME));
-            break;
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
         case LDNS_SIGN_ML_DSA_44:
             ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_ML_DSA_44_SCHEME));
+            ldns_key_set_evp_key(k,
+                    ldns_key_new_frm_fp_pqc_l(fp, PQC_ALGO_ML_DSA_44_SCHEME));
+			if (!ldns_key_evp_key(k)) {
+				ldns_key_free(k);
+				return LDNS_STATUS_ERR;
+			}
             break;
 #endif
 #ifdef PQC_ALGO_ML_DSA_65
         case LDNS_SIGN_ML_DSA_65:
             ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_ML_DSA_65_SCHEME));
+            ldns_key_set_evp_key(k,
+                    ldns_key_new_frm_fp_pqc_l(fp, PQC_ALGO_ML_DSA_65_SCHEME));
+			if (!ldns_key_evp_key(k)) {
+				ldns_key_free(k);
+				return LDNS_STATUS_ERR;
+			}					
             break;
 #endif
 #ifdef PQC_ALGO_ML_DSA_87
         case LDNS_SIGN_ML_DSA_87:
             ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_ML_DSA_87_SCHEME));
-            break;
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        case LDNS_SIGN_SLH_DSA_SHA2_128s:
-            ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_SLH_DSA_SHA2_SCHEME));
+            ldns_key_set_evp_key(k,
+                    ldns_key_new_frm_fp_pqc_l(fp, PQC_ALGO_ML_DSA_87_SCHEME));
+			if (!ldns_key_evp_key(k)) {
+				ldns_key_free(k);
+				return LDNS_STATUS_ERR;
+			}					
             break;
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
         case LDNS_SIGN_SLH_DSA_SHAKE_128s:
             ldns_key_set_algorithm(k, alg);
-            ldns_key_set_external_key(k,
-                    ldns_key_new_frm_fp_oqs_l(fp, (char*) PQC_ALGO_SLH_DSA_SHAKE_SCHEME));
+            ldns_key_set_evp_key(k,
+                    ldns_key_new_frm_fp_pqc_l(fp, PQC_ALGO_SLH_DSA_SHAKE_SCHEME));
+			if (!ldns_key_evp_key(k)) {
+				ldns_key_free(k);
+				return LDNS_STATUS_ERR;
+			}					
             break;
 #endif
 #ifdef PQC_ALGO_MTL
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 	#endif
@@ -968,9 +979,6 @@ ldns_key_new_frm_fp_l(ldns_key **key, FILE *fp, int *line_nr)
 	#endif
 	#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
     case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
-	#endif
-	#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
 	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
@@ -1351,61 +1359,14 @@ ldns_gen_gost_key(void)
 
 
 #if defined(PQC_ALGO_SIGS)
-//generate a liboqs keypair given an algorithm string
-static oqs_key* 
-ldns_key_new_oqs_frm_algorithm(char* algorithm) {
-    OQS_SIG* sig = NULL;
-    oqs_key* key = NULL;
-    size_t algo_len = 0;
-
-    if(!OQS_SIG_alg_is_enabled(algorithm)) {
-        fprintf(stderr, "ERROR algorithm %s is not enabled\n", algorithm);
-        return NULL;
-    }
-
-    sig = OQS_SIG_new(algorithm);
-    if(sig == NULL) {
-        return NULL;
-    }
-    key = calloc(1, sizeof(oqs_key));
-    if(key == NULL) {
-        return NULL;
-    }
-    algo_len = strlen(algorithm);
-	if(algo_len > 1024) {
-        fprintf(stderr, "ERROR Algorithm string is invalid\n");		
-		free(key);
-		return NULL;
+static EVP_PKEY*
+ldns_key_new_pqc_frm_algorithm(const char* algorithm) 
+{
+	EVP_PKEY* pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm);
+	if(pkey == NULL) {
+		printf("Unable to generate key for %s", algorithm);
 	}
-    key->alg_id = calloc(1, algo_len+1);
-    strcpy(key->alg_id, algorithm);
-	key->pk_len = sig->length_public_key;
-    key->pk = calloc(1, sig->length_public_key);
-    key->sk_len = sig->length_secret_key;
-    key->sk = calloc(1, sig->length_secret_key);
-
-    if ((key->pk == NULL) || (key->sk == NULL) || key->alg_id == NULL) {
-        fprintf(stderr, "ERROR Unable allocate memory\n");		
-        if(key->pk != NULL)
-            free(key->pk);
-        if(key->sk != NULL)
-            free(key->sk);
-        if(key->alg_id != NULL)
-            free(key->alg_id);
-        free(key);
-        return NULL;
-    }
-
-    // Poplulate the public and secret keys
-    if (OQS_SIG_keypair(sig, key->pk, key->sk) != OQS_SUCCESS) {
-        fprintf(stderr, "ERROR Unable generate keys\n");		
-        free(key->pk);
-        free(key->sk);
-        free(key);
-        return NULL;
-    }    
-	OQS_SIG_free(sig);
-    return key;
+	return pkey;
 }
 #endif
 
@@ -1436,10 +1397,6 @@ ldns_key_new_frm_algorithm(ldns_signing_algorithm alg, uint16_t size)
 
 #ifdef PQC_ALGO_MTL
 	MTLLIB_CTX* mtllib_ctx = NULL;
-#endif
-
-#if defined(PQC_ALGO_SIGS)
-    oqs_key* new_oqs_key = NULL;	
 #endif
 
 	k = ldns_key_new();
@@ -1655,52 +1612,27 @@ ldns_key_new_frm_algorithm(ldns_signing_algorithm alg, uint16_t size)
 #endif
 			break;
 #endif /* ED448 */
-#ifdef PQC_ALGO_FL_DSA
-        case LDNS_SIGN_FL_DSA_512:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_FL_DSA_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
         case LDNS_SIGN_ML_DSA_44:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_ML_DSA_44_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;
 #endif
 #ifdef PQC_ALGO_ML_DSA_65
         case LDNS_SIGN_ML_DSA_65:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_ML_DSA_65_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;
 #endif
 #ifdef PQC_ALGO_ML_DSA_87
         case LDNS_SIGN_ML_DSA_87:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_ML_DSA_87_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        case LDNS_SIGN_SLH_DSA_SHA2_128s:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_SLH_DSA_SHA2_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;        
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
         case LDNS_SIGN_SLH_DSA_SHAKE_128s:
-            new_oqs_key = ldns_key_new_oqs_frm_algorithm((char*)PQC_ALGO_SLH_DSA_SHAKE_SCHEME);
-            ldns_key_set_external_key(k, new_oqs_key);
-            break;        
 #endif        
-#ifdef PQC_ALGO_MTL
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-		case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-			if(mtllib_key_new((char*)PQC_ALGO_FL_DSA_MTL_SHAKE_SCHEME, &mtllib_ctx) != MTLLIB_OK) {
+#if defined(PQC_ALGO_SIGS)
+			ldns_key_set_evp_key(k, ldns_key_new_pqc_frm_algorithm(ldns_pqc_algorithm_name(alg)));
+			if (!ldns_key_evp_key(k)) {
 				ldns_key_free(k);
-                return NULL;				
+				return NULL;
 			}
-            ldns_key_set_external_key(k, mtllib_ctx);
-            break;
-	#endif
+			break;
+#endif
+#ifdef PQC_ALGO_MTL
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 			if(mtllib_key_new((char*)PQC_ALGO_ML_DSA_44_MTL_SHAKE_SCHEME, &mtllib_ctx) != MTLLIB_OK) {
@@ -1728,15 +1660,6 @@ ldns_key_new_frm_algorithm(ldns_signing_algorithm alg, uint16_t size)
             ldns_key_set_external_key(k, mtllib_ctx);
             break;
 	#endif
-	#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-		case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
-			if(mtllib_key_new((char*)PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2_SCHEME, &mtllib_ctx) != MTLLIB_OK) {
-				ldns_key_free(k);
-                return NULL;				
-			}
-            ldns_key_set_external_key(k, mtllib_ctx);
-            break;
-	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
 		case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
 			if(mtllib_key_new((char*)PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE_SCHEME, &mtllib_ctx) != MTLLIB_OK) {
@@ -1751,28 +1674,6 @@ ldns_key_new_frm_algorithm(ldns_signing_algorithm alg, uint16_t size)
 	ldns_key_set_algorithm(k, alg);
 	return k;
 }
-
-#ifdef PQC_ALGO_SIGS
-// Free the allocated external key data for an OQS key
-// TODO: check if we should be using OQS_MEM_secure_free() here instead or not (might need to pass in the algorithm as well tho)
-static void
-ldns_key_free_from_oqs_algorithm(ldns_key *k) {
-	oqs_key* oqs_key_ptr = (oqs_key*)ldns_key_external_key(k);
-	if(oqs_key_ptr != NULL) {
-		if(oqs_key_ptr->alg_id != NULL) {
-			free(oqs_key_ptr->alg_id);
-		}
-		if(oqs_key_ptr->sk != NULL) {
-			free(oqs_key_ptr->sk);
-		}
-		if(oqs_key_ptr->pk != NULL) {
-			free(oqs_key_ptr->pk);
-		}
-		free(oqs_key_ptr);
-	}
-}
-#endif
-
 
 #ifdef PQC_ALGO_MTL
 // Free the allocated external key data for a MTL key
@@ -1790,32 +1691,7 @@ void
 ldns_key_free_frm_algorithm(ldns_key *k) {
 	#if defined(PQC_ALGO_MTL) || defined(PQC_ALGO_SIGS)
 	switch(ldns_key_algorithm(k)) {
-		#if defined(PQC_ALGO_SIGS)
-			#if defined(PQC_ALGO_FL_DSA)
-			case LDNS_SIGN_FL_DSA_512:
-			#endif
-			#if defined(PQC_ALGO_ML_DSA_44)
-			case LDNS_SIGN_ML_DSA_44:
-			#endif
-			#if defined(PQC_ALGO_ML_DSA_65)
-			case LDNS_SIGN_ML_DSA_65:
-			#endif
-			#if defined(PQC_ALGO_ML_DSA_87)
-			case LDNS_SIGN_ML_DSA_87:
-			#endif			
-			#if defined(PQC_ALGO_SLH_DSA_SHA2)
-			case LDNS_SIGN_SLH_DSA_SHA2_128s:
-			#endif
-			#if defined(PQC_ALGO_SLH_DSA_SHAKE)
-			case LDNS_SIGN_SLH_DSA_SHAKE_128s:
-			#endif
-				ldns_key_free_from_oqs_algorithm(k);
-				break;
-		#endif
 		#ifdef PQC_ALGO_MTL
-			#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    		case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-			#endif
 			#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     		case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 			#endif
@@ -1824,9 +1700,6 @@ ldns_key_free_frm_algorithm(ldns_key *k) {
 			#endif
 			#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
     		case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
-			#endif
-			#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    		case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
 			#endif
 			#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     		case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
@@ -1992,9 +1865,6 @@ ldns_key_algorithm(const ldns_key *k)
 uint8_t ldns_key_algorithm_is_mtl(const ldns_key *k)
 {
 	switch (k->_alg) {
-		#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-		case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-		#endif
 		#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 		#endif
@@ -2003,9 +1873,6 @@ uint8_t ldns_key_algorithm_is_mtl(const ldns_key *k)
 		#endif
 		#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
-		#endif
-		#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-		case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
 		#endif
 		#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
 		case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
@@ -2083,11 +1950,13 @@ ldns_key_hmac_key(const ldns_key *k)
 size_t
 ldns_key_hmac_size(const ldns_key *k)
 {
+#ifndef __clang_analyzer__
 	if (k->_key.hmac.size) {
 		return k->_key.hmac.size;
 	} else {
 		return 0;
 	}
+#endif
 }
 
 void *
@@ -2378,7 +2247,7 @@ ldns_key2rr(const ldns_key *k)
 	MTLLIB_CTX* pub_mtllib_key = NULL;	
 #endif
 #if defined(PQC_ALGO_SIGS)
-    oqs_key* pub_oqs_key = NULL;	
+	size_t pqc_pk_len = 0;
 #endif
 
 	if (!k) {
@@ -2425,7 +2294,7 @@ ldns_key2rr(const ldns_key *k)
 			if (rsa) {
 				bin = LDNS_XMALLOC(unsigned char, LDNS_MAX_KEYLEN);
 				if (!bin) {
-					ldns_rr_free(pubkey);
+                                        ldns_rr_free(pubkey);
 					return NULL;
 				}
 				if (!ldns_key_rsa2bin(bin, rsa, &size)) {
@@ -2583,7 +2452,7 @@ ldns_key2rr(const ldns_key *k)
 		case LDNS_SIGN_HMACSHA512:
 			bin = LDNS_XMALLOC(unsigned char, ldns_key_hmac_size(k));
 			if (!bin) {
-				ldns_rr_free(pubkey);
+                                ldns_rr_free(pubkey);
 				return NULL;
 			}
 			ldns_rr_push_rdf(pubkey,
@@ -2595,9 +2464,6 @@ ldns_key2rr(const ldns_key *k)
 			break;
 
 #if defined(PQC_ALGO_SIGS) 
-	#ifdef PQC_ALGO_FL_DSA
-        case LDNS_SIGN_FL_DSA_512:
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44
         case LDNS_SIGN_ML_DSA_44:
 	#endif
@@ -2607,35 +2473,36 @@ ldns_key2rr(const ldns_key *k)
 	#ifdef PQC_ALGO_ML_DSA_87
         case LDNS_SIGN_ML_DSA_87:
 	#endif
-	#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        case LDNS_SIGN_SLH_DSA_SHA2_128s:
-	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE
         case LDNS_SIGN_SLH_DSA_SHAKE_128s:
 	#endif
 			ldns_rr_push_rdf(pubkey,
                           ldns_native2rdf_int8(LDNS_RDF_TYPE_ALG, ldns_key_algorithm(k)));
 
-            pub_oqs_key = ldns_key_external_key(k);
-            if(pub_oqs_key == NULL) {
+            
+            // The DNSKEY pk is the raw FIPS 204/205 pk
+			if ((k->_key.key == NULL) ||
+				(EVP_PKEY_get_raw_public_key(k->_key.key, NULL, &pqc_pk_len) != 1) ||
+				(pqc_pk_len > UINT16_MAX)) {
 				ldns_rr_free(pubkey);
 				return NULL;
             }
-            size = pub_oqs_key->pk_len;
-            bin = LDNS_XMALLOC(unsigned char, size);
-            if (!bin) {
-                ldns_rr_free(pubkey);
-                return NULL;
-            }
-            memcpy(bin, pub_oqs_key->pk, size);
-            internal_data = 1;
+            bin = LDNS_XMALLOC(unsigned char, pqc_pk_len);
+			if (!bin) {
+				ldns_rr_free(pubkey);
+				return NULL;
+			}
+			if (EVP_PKEY_get_raw_public_key(k->_key.key, bin, &pqc_pk_len) != 1) {
+				LDNS_FREE(bin);
+				ldns_rr_free(pubkey);
+				return NULL;
+			}
+			size = (uint16_t) pqc_pk_len;
+			internal_data = 1;
 			break;
 #endif
 
 #ifdef PQC_ALGO_MTL
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    	case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     	case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 	#endif
@@ -2644,9 +2511,6 @@ ldns_key2rr(const ldns_key *k)
 	#endif
 	#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
     	case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
-	#endif
-	#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    	case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
 	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     	case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:

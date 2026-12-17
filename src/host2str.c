@@ -62,16 +62,13 @@ ldns_lookup_table ldns_algorithms[] = {
         { LDNS_RSASHA1, "RSASHA1" },
         { LDNS_DSA_NSEC3, "DSA-NSEC3-SHA1" },
         { LDNS_RSASHA1_NSEC3, "RSASHA1-NSEC3-SHA1" },
-        { LDNS_RSASHA256, "RSASHA256"},
-        { LDNS_RSASHA512, "RSASHA512"},
-        { LDNS_ECC_GOST, "ECC-GOST"},
+	{ LDNS_RSASHA256, "RSASHA256"},
+	{ LDNS_RSASHA512, "RSASHA512"},
+	{ LDNS_ECC_GOST, "ECC-GOST"},
         { LDNS_ECDSAP256SHA256, "ECDSAP256SHA256"},
         { LDNS_ECDSAP384SHA384, "ECDSAP384SHA384"},
-        { LDNS_ED25519, "ED25519"},
-        { LDNS_ED448, "ED448"},
-#ifdef PQC_ALGO_FL_DSA
-        { LDNS_FL_DSA_512, "FL_DSA_512"},
-#endif
+	{ LDNS_ED25519, "ED25519"},
+	{ LDNS_ED448, "ED448"},
 #ifdef PQC_ALGO_ML_DSA_44
         { LDNS_ML_DSA_44, "ML_DSA_44"},
 #endif
@@ -81,29 +78,20 @@ ldns_lookup_table ldns_algorithms[] = {
 #ifdef PQC_ALGO_ML_DSA_87
         { LDNS_ML_DSA_87, "ML_DSA_87"},				
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        { LDNS_SLH_DSA_SHA2_128s, "SLH_DSA_PURE_SHA2_128S"},
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
         { LDNS_SLH_DSA_SHAKE_128s, "SLH_DSA_PURE_SHAKE_128S"},
 #endif
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-		{ LDNS_FL_DSA_512_MTL_SHAKE_128, "Falcon-padded-512-MTL-SHAKE-128"},
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
-        { LDNS_ML_DSA_44_MTL_SHAKE_128, "ML-DSA-44-MTL-SHAKE-128"},
+        { LDNS_ML_DSA_44_MTL_SHAKE_128, "MTL-ML-DSA-44"},
 #endif
 #ifdef PQC_ALGO_ML_DSA_65_MTL_SHAKE
-        { LDNS_ML_DSA_65_MTL_SHAKE_128, "ML-DSA-65-MTL-SHAKE-128"},
+        { LDNS_ML_DSA_65_MTL_SHAKE_128, "MTL-ML-DSA-65"},
 #endif
 #ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
-        { LDNS_ML_DSA_87_MTL_SHAKE_128, "ML-DSA-87-MTL-SHAKE-128"},				
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2 
-        { LDNS_SLH_DSA_SHA2_128s_MTL_SHA2_128, "SLH-DSA-SHA2-128s-MTL-SHA2-128"},
+        { LDNS_ML_DSA_87_MTL_SHAKE_128, "MTL-ML-DSA-87"},				
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
-        { LDNS_SLH_DSA_SHAKE_128s_MTL_SHAKE_128, "SLH-DSA-SHAKE-128s-MTL-SHAKE-128"},
+        { LDNS_SLH_DSA_SHAKE_128s_MTL_SHAKE_128, "MTL-SLH-DSA-SHAKE-128s"},
 #endif
         { LDNS_INDIRECT, "INDIRECT" },
         { LDNS_PRIVATEDNS, "PRIVATEDNS" },
@@ -446,6 +434,14 @@ ldns_rdf2buffer_str_int32(ldns_buffer *output, const ldns_rdf *rdf)
 {
 	uint32_t data = ldns_read_uint32(ldns_rdf_data(rdf));
 	ldns_buffer_printf(output, "%lu", (unsigned long) data);
+	return ldns_buffer_status(output);
+}
+
+ldns_status
+ldns_rdf2buffer_str_int64(ldns_buffer *output, const ldns_rdf *rdf)
+{
+	uint64_t data = ldns_read_uint64(ldns_rdf_data(rdf));
+	ldns_buffer_printf(output, "%llu", (unsigned long long) data);
 	return ldns_buffer_status(output);
 }
 
@@ -875,10 +871,6 @@ ldns_rdf2buffer_str_wks(ldns_buffer *output, const ldns_rdf *rdf)
 		ldns_buffer_printf(output, "%u ", protocol_nr);
 	}
 
-#ifdef HAVE_ENDPROTOENT
-	endprotoent();
-#endif
-
 	for (current_service = 0;
 	     current_service < (ldns_rdf_size(rdf)-1)*8; current_service++) {
 		if (ldns_get_bit(&(ldns_rdf_data(rdf)[1]), current_service)) {
@@ -896,6 +888,11 @@ ldns_rdf2buffer_str_wks(ldns_buffer *output, const ldns_rdf *rdf)
 		/* exit from loop before integer overflow */
 		if(current_service == 65535) { break; }
 	}
+
+#ifdef HAVE_ENDPROTOENT
+	endprotoent();
+#endif
+
 	return ldns_buffer_status(output);
 }
 
@@ -1264,6 +1261,34 @@ ldns_rdf2buffer_str_eui64(ldns_buffer *output, const ldns_rdf *rdf)
 }
 
 ldns_status
+ldns_rdf2buffer_str_unquoted(ldns_buffer *output, const ldns_rdf *rdf)
+{
+	size_t amount, i;
+	uint8_t ch;
+	if(ldns_rdf_size(rdf) < 1) {
+		return LDNS_STATUS_WIRE_RDATA_ERR;
+	}
+	if((int)ldns_rdf_size(rdf) < (int)ldns_rdf_data(rdf)[0] + 1) {
+		return LDNS_STATUS_WIRE_RDATA_ERR;
+	}
+	amount = ldns_rdf_data(rdf)[0];
+	for(i=0; i<amount; i++) {
+		ch = ldns_rdf_data(rdf)[1+i];
+		if (isprint((int)ch) || ch == '\t') {
+			if (ch == '\"' || ch == '\\' || ch == '\'' ||
+				ch == '(' || ch == ')' || isspace((int)ch))
+				ldns_buffer_printf(output, "\\%c", ch);
+			else
+				ldns_buffer_printf(output, "%c", ch);
+		} else {
+			ldns_buffer_printf(output, "\\%03u",
+                                (unsigned)(uint8_t) ch);
+		}
+	}
+	return ldns_buffer_status(output);
+}
+
+ldns_status
 ldns_rdf2buffer_str_tag(ldns_buffer *output, const ldns_rdf *rdf)
 {
 	size_t nchars;
@@ -1425,6 +1450,8 @@ ldns_rdf2buffer_str_amtrelay(ldns_buffer *output, const ldns_rdf *rdf)
 			precedence, discovery_optional, relay_type);
 	if (relay)
 	  	(void) ldns_rdf2buffer_str(output, relay);
+	else
+		ldns_buffer_printf(output, ".");
 
 	ldns_rdf_deep_free(relay);
 	return ldns_buffer_status(output);
@@ -1683,6 +1710,10 @@ ldns_rdf2buffer_str_fmt(ldns_buffer *buffer,
 		case LDNS_RDF_TYPE_INT32:
 			res = ldns_rdf2buffer_str_int32(buffer, rdf);
 			break;
+		case LDNS_RDF_TYPE_INT64:
+		case LDNS_RDF_TYPE_IPN:
+			res = ldns_rdf2buffer_str_int64(buffer, rdf);
+			break;
 		case LDNS_RDF_TYPE_PERIOD:
 			res = ldns_rdf2buffer_str_period(buffer, rdf);
 			break;
@@ -1764,6 +1795,9 @@ ldns_rdf2buffer_str_fmt(ldns_buffer *buffer,
 			break;
 		case LDNS_RDF_TYPE_EUI64:
 			res = ldns_rdf2buffer_str_eui64(buffer, rdf);
+			break;
+		case LDNS_RDF_TYPE_UNQUOTED:
+			res = ldns_rdf2buffer_str_unquoted(buffer, rdf);
 			break;
 		case LDNS_RDF_TYPE_TAG:
 			res = ldns_rdf2buffer_str_tag(buffer, rdf);
@@ -2314,11 +2348,16 @@ ldns_edns_subnet2buffer_str(ldns_buffer* output, uint8_t* data, size_t len)
 {
 	uint16_t family;
 	uint8_t source, scope;
+
+	ldns_buffer_printf(output, "; CLIENT SUBNET: ");
+
 	if(len < 4) {
 		ldns_buffer_printf(output, "malformed subnet ");
 		ldns_edns_hex_data2buffer_str(output, data, len);
 		return ldns_buffer_status(output);
 	}
+
+
 	family = ldns_read_uint16(data);
 	source = data[2];
 	scope = data[3];
@@ -2442,11 +2481,11 @@ ldns_edns_padding2buffer_str(ldns_buffer* output, uint8_t* data, size_t len)
 static ldns_status
 ldns_edns_chain2buffer_str(ldns_buffer* output, uint8_t* data, size_t len)
 {
-	ldns_rdf** temp = NULL;
+	ldns_rdf* temp = NULL;
 
 	ldns_buffer_printf(output, "; CHAIN: ");
 
-	if (ldns_str2rdf_dname(temp, (char*) data) != LDNS_STATUS_OK) {
+	if (ldns_str2rdf_dname(&temp, (char*) data) != LDNS_STATUS_OK) {
 		ldns_buffer_printf(output, "malformed chain ");
 		ldns_edns_hex_data2buffer_str(output, data, len);
 
@@ -2578,6 +2617,18 @@ ldns_edns_ede2buffer_str(ldns_buffer* output, uint8_t* data, size_t len)
 		break;
 	case LDNS_EDE_TOO_EARLY:
 		ldns_buffer_printf(output, " 26 (Too Early)");
+		break;
+	case LDNS_EDE_UNSUPPORTED_NSEC3_ITERATIONS_VALUE:
+		ldns_buffer_printf(output, " 27 (Unsupported NSEC3 Iterations Value)");
+		break;
+	case LDNS_EDE_UNABLE_TO_CONFORM_TO_POLICY:
+		ldns_buffer_printf(output, " 28 (Unable to conform to policy)");
+		break;
+	case LDNS_EDE_SYNTHESIZED:
+		ldns_buffer_printf(output, " 29 (Synthesized)");
+		break;
+	case LDNS_EDE_INVALID_QUERY_TYPE:
+		ldns_buffer_printf(output, " 30 (Invalid Query Type)");
 		break;
 	default:
 		ldns_buffer_printf(output, " %02x", data[0]);
@@ -2786,6 +2837,7 @@ ldns_pkt2buffer_str_fmt(ldns_buffer *output,
 		ldns_buffer_printf(output, "\n");
 
 		ldns_buffer_printf(output, ";; ADDITIONAL SECTION:\n");
+
 		for (i = 0; i < ldns_pkt_arcount(pkt); i++) {
 			status = ldns_rr2buffer_str_fmt(output, fmt,
 				       ldns_rr_list_rr(
@@ -2805,6 +2857,9 @@ ldns_pkt2buffer_str_fmt(ldns_buffer *output,
 				   ldns_pkt_edns_version(pkt));
 			if (ldns_pkt_edns_do(pkt)) {
 				ldns_buffer_printf(output, " do");
+			}
+			if (ldns_pkt_edns_co(pkt)) {
+				ldns_buffer_printf(output, " co");
 			}
 			/* the extended rcode is the value set, shifted four bits,
 			 * and or'd with the original rcode */
@@ -2828,6 +2883,7 @@ ldns_pkt2buffer_str_fmt(ldns_buffer *output,
 				} else {
 					ldns_buffer_printf(output, ";; Data: ");
 					(void)ldns_rdf2buffer_str(output, ldns_pkt_edns_data(pkt));
+					ldns_buffer_printf(output, "\n");
 				}
 			}
 		}
@@ -2923,37 +2979,68 @@ ldns_mtl_key2buffer_str(ldns_buffer *output, const ldns_key *k)
 }
 #endif
 
-#if defined(NEED_OQS_PIGGYBACK) || defined(PQC_ALGO_SIGS) 
+#if defined(PQC_ALGO_SIGS) 
 static ldns_status
-ldns_oqs_key2buffer_str(ldns_buffer *output, const ldns_key *k)
+ldns_pqc_key2buffer_str(ldns_buffer *output, EVP_PKEY *p)
 {
-    ldns_status status = 0;
+    ldns_status status = LDNS_STATUS_ERR;
     ldns_buffer* key_buffer = NULL;
-    ldns_rdf *b64_buffer;
+    ldns_rdf *b64_buffer = NULL;
+	unsigned char *sk = NULL;
+	unsigned char *pk = NULL;
+	size_t sk_len = 0;
+	size_t pk_len = 0;
 
+	if ((p == NULL) ||
+		(EVP_PKEY_get_raw_private_key(p, NULL, &sk_len) != 1) ||
+		(EVP_PKEY_get_raw_public_key(p, NULL, &pk_len) != 1) ||
+		((sk = malloc(sk_len)) == NULL) ||
+		((pk = malloc(pk_len)) == NULL) ||
+		(EVP_PKEY_get_raw_private_key(p, sk, &sk_len) != 1) ||
+		(EVP_PKEY_get_raw_public_key(p, pk, &pk_len) != 1)) 
+		{
+			if (sk != NULL) {
+				OPENSSL_cleanse(sk, sk_len);
+				free(sk);
+			}
+			free(pk);
+			return status;
+		}
 
     key_buffer = ldns_buffer_new(LDNS_MAX_PACKETLEN);
-    oqs_key* priv_key = ldns_key_external_key(k);
-    if(priv_key == NULL) {
-        return LDNS_STATUS_ERR;
-    }
+	if (key_buffer == NULL) {
+		if (sk != NULL) {
+			OPENSSL_cleanse(sk, sk_len);
+			free(sk);
+		}
+		free(pk);
+		return status;
+	}
 
     // Write underlying signature secret key
-    ldns_buffer_write_u32(key_buffer, priv_key->sk_len);
-    ldns_buffer_write(key_buffer, priv_key->sk, priv_key->sk_len);
+    ldns_buffer_write_u32(key_buffer, (uint32_t)sk_len);
+    ldns_buffer_write(key_buffer, sk, sk_len);
     // Write underlying signature public key
-    ldns_buffer_write_u32(key_buffer, priv_key->pk_len);
-    ldns_buffer_write(key_buffer, priv_key->pk, priv_key->pk_len);
+    ldns_buffer_write_u32(key_buffer, (uint32_t)pk_len);
+    ldns_buffer_write(key_buffer, pk, pk_len);
 
     ldns_buffer_printf(output, "Key: ");
-    b64_buffer =  ldns_rdf_new_frm_data(LDNS_RDF_TYPE_B64, 
+    b64_buffer = ldns_rdf_new_frm_data(LDNS_RDF_TYPE_B64, 
                                         ldns_buffer_position(key_buffer),
                                         ldns_buffer_begin(key_buffer));
     status = ldns_rdf2buffer_str(output, b64_buffer);
     ldns_rdf_deep_free(b64_buffer);
     ldns_buffer_printf(output, "\n");
 
-	ldns_buffer_free(key_buffer);
+	// cleanup
+	if (sk != NULL) {
+		OPENSSL_cleanse(sk, sk_len);
+		free(sk);
+	}
+	free(pk);
+	if (key_buffer != NULL) {
+		ldns_buffer_free(key_buffer);
+	}
 
     return status;
 }
@@ -3322,88 +3409,60 @@ ldns_key2buffer_str(ldns_buffer *output, const ldns_key *k)
 		        ldns_buffer_printf(output, "Algorithm: 165 (HMAC_SHA512)\n");
 				status = ldns_hmac_key2buffer_str(output, k);
 				break;
-#ifdef PQC_ALGO_FL_DSA
-            case LDNS_SIGN_FL_DSA_512:
-                ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-                ldns_buffer_printf(output, "Algorithm: %d (LDNS_SIGN_FL_DSA_512)\n", LDNS_SIGN_FL_DSA_512);
-                status = ldns_oqs_key2buffer_str(output, k);
-                break;	        
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
             case LDNS_SIGN_ML_DSA_44:
                 ldns_buffer_printf(output, "Private-key-format: v1.2\n");
                 ldns_buffer_printf(output, "Algorithm: %d (LDNS_SIGN_ML_DSA_44)\n", LDNS_SIGN_ML_DSA_44);
-                status = ldns_oqs_key2buffer_str(output, k);
+                status = ldns_pqc_key2buffer_str(output, k->_key.key);
                 break;	         
 #endif
 #ifdef PQC_ALGO_ML_DSA_65
             case LDNS_SIGN_ML_DSA_65:
                 ldns_buffer_printf(output, "Private-key-format: v1.2\n");
                 ldns_buffer_printf(output, "Algorithm: %d (LDNS_SIGN_ML_DSA_65)\n", LDNS_SIGN_ML_DSA_65);
-                status = ldns_oqs_key2buffer_str(output, k);
+                status = ldns_pqc_key2buffer_str(output, k->_key.key);
                 break;	         
 #endif
 #ifdef PQC_ALGO_ML_DSA_44
             case LDNS_SIGN_ML_DSA_87:
                 ldns_buffer_printf(output, "Private-key-format: v1.2\n");
                 ldns_buffer_printf(output, "Algorithm: %d (LDNS_SIGN_ML_DSA_87)\n", LDNS_SIGN_ML_DSA_87);
-                status = ldns_oqs_key2buffer_str(output, k);
+                status = ldns_pqc_key2buffer_str(output, k->_key.key);
                 break;	         
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2
-            case LDNS_SIGN_SLH_DSA_SHA2_128s:
-                ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-                ldns_buffer_printf(output, "Algorithm: %d (SLH_DSA_PURE_SHA2_128S)\n", LDNS_SIGN_SLH_DSA_SHA2_128s);
-                status = ldns_oqs_key2buffer_str(output, k);
-                break;			
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
             case LDNS_SIGN_SLH_DSA_SHAKE_128s:
                 ldns_buffer_printf(output, "Private-key-format: v1.2\n");
                 ldns_buffer_printf(output, "Algorithm: %d (SLH_DSA_PURE_SHAKE_128S)\n", LDNS_SIGN_SLH_DSA_SHAKE_128s);
-                status = ldns_oqs_key2buffer_str(output, k);
+                status = ldns_pqc_key2buffer_str(output, k->_key.key);
                 break;	
 #endif
 #ifdef PQC_ALGO_MTL
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-		case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (FL-DSA-512-MTL-SHAKE-128)\n", LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128);
-				status = ldns_mtl_key2buffer_str(output, k);
-				break;	
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (ML-DSA-44-MTL-SHAKE-128)\n", LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128);
+				ldns_buffer_printf(output, "Algorithm: %d (MTL-ML-DSA-44)\n", LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128);
 				status = ldns_mtl_key2buffer_str(output, k);
 				break;
 	#endif
 	#ifdef PQC_ALGO_ML_DSA_65_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_65_MTL_SHAKE_128:
 				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (ML-DSA-65-MTL-SHAKE-128)\n", LDNS_SIGN_ML_DSA_65_MTL_SHAKE_128);
+				ldns_buffer_printf(output, "Algorithm: %d (MTL-ML-DSA-65)\n", LDNS_SIGN_ML_DSA_65_MTL_SHAKE_128);
 				status = ldns_mtl_key2buffer_str(output, k);
 				break;
 	#endif
 	#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
   		case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
 				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (ML-DSA-87-MTL-SHAKE-128)\n", LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128);
+				ldns_buffer_printf(output, "Algorithm: %d (MTL-ML-DSA-87)\n", LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128);
 				status = ldns_mtl_key2buffer_str(output, k);
 				break;
 	#endif		
-	#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-		case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
-				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (SLH-DSA-SHA2-128s-MTL-SHA2-128)\n", LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128);
-				status = ldns_mtl_key2buffer_str(output, k);
-				break;
-	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
 		case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
 				ldns_buffer_printf(output, "Private-key-format: v1.2\n");
-				ldns_buffer_printf(output, "Algorithm: %d (SLH-DSA-SHAKE-128s-MTL-SHAKE-128)\n", LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128);
+				ldns_buffer_printf(output, "Algorithm: %d (MTL-SLH-DSA-SHAKE-128s)\n", LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128);
 				status = ldns_mtl_key2buffer_str(output, k);
 				break;
 	#endif

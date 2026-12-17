@@ -50,9 +50,8 @@ RUN libtoolize -ci && \
     autoreconf -fi && \
     ldconfig -v && \
     ./configure --with-examples --with-ssl=/usr/local --libdir=/usr/local/lib64 \
-                --enable-pqc-algo-fl-dsa --enable-pqc-algo-ml-dsa --enable-pqc-algo-slh-dsa-sha2 \
-                --enable-pqc-algo-slh-dsa-shake --enable-pqc-algo-mayo-1 --enable-pqc-algo-mayo-2 \
-                --enable-pqc-algo-snova --enable-pqc-algo-mtl && \
+                --enable-pqc-algo-ml-dsa --enable-pqc-algo-slh-dsa-shake \
+                --enable-pqc-algo-mtl && \
     make && \
     make install && \
     ldconfig -v

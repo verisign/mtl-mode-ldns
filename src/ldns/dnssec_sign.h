@@ -99,16 +99,6 @@ typedef struct mtl_id {
 } mtl_id;
 #endif
 
-#if defined(PQC_ALGO_SIGS)
-/**
- * Sign a buffer with a PQ Safe algorithm from LibOQS
- * \param[in] to_sign buffer with the data
- * \param[in] key the key to use
- * \return a ldns_rdf with the signed data
- */
-ldns_rdf * ldns_sign_public_oqs(ldns_buffer *to_sign, oqs_key *key);
-#endif
-
 #ifdef PQC_ALGO_MTL
 /**
  * Sign a buffer with the MTL mode scheme

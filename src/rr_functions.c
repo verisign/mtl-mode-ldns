@@ -335,13 +335,6 @@ ldns_rr_dnskey_key_size_raw(const unsigned char* keydata,
 #endif
 	case LDNS_SIGN_HMACMD5:
 		return len;
-#ifdef PQC_ALGO_FL_DSA
-	case LDNS_SIGN_FL_DSA_512:
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-	#endif
-		return 897 * 8;		
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
 	case LDNS_SIGN_ML_DSA_44:
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
@@ -362,13 +355,6 @@ ldns_rr_dnskey_key_size_raw(const unsigned char* keydata,
     case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
 	#endif
 		return 2592 * 8;	
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-	case LDNS_SIGN_SLH_DSA_SHA2_128s:
-	#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
-	#endif
-		return 32 * 8;	
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
 	case LDNS_SIGN_SLH_DSA_SHAKE_128s:

@@ -24,15 +24,12 @@
 #endif
 #endif /* HAVE_SSL */
 
-#if defined (PQC_ALGO_MTL) || defined (PQC_ALGO_SIGS)
-#include <oqs/sig.h>
-#endif
-
 #ifdef PQC_ALGO_MTL
 #include <mtllib/mtl.h>
 #include <mtllib/mtllib.h>
 #include <mtllib/mtllib_buffer.h>
 #endif
+
 
 #define LDNS_SIGN_WITH_ZONEMD ( LDNS_SIGN_WITH_ZONEMD_SIMPLE_SHA384 \
                               | LDNS_SIGN_WITH_ZONEMD_SIMPLE_SHA512 )
@@ -220,9 +217,6 @@ ldns_sign_public_buffer(ldns_buffer *sign_buf, ldns_key *current_key)
 				   EVP_md5());
 		break;
 #ifdef PQC_ALGO_SIGS 
-	#ifdef PQC_ALGO_FL_DSA
-    case LDNS_SIGN_FL_DSA_512:
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44
     case LDNS_SIGN_ML_DSA_44:
 	#endif
@@ -232,19 +226,16 @@ ldns_sign_public_buffer(ldns_buffer *sign_buf, ldns_key *current_key)
 	#ifdef PQC_ALGO_ML_DSA_87
     case LDNS_SIGN_ML_DSA_87:
 	#endif		
-	#ifdef PQC_ALGO_SLH_DSA_SHA2 
-    case LDNS_SIGN_SLH_DSA_SHA2_128s:
-	#endif
 	#ifdef PQC_ALGO_SLH_DSA_SHAKE
     case LDNS_SIGN_SLH_DSA_SHAKE_128s:
 	#endif
-		b64rdf = ldns_sign_public_oqs(sign_buf, ldns_key_external_key(current_key));
-		break;
+		b64rdf = ldns_sign_public_evp(
+				sign_buf,
+				ldns_key_evp_key(current_key),
+				NULL);
+			break;		
 #endif
 #ifdef PQC_ALGO_MTL
-	#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-	#endif
 	#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 	#endif
@@ -263,7 +254,7 @@ ldns_sign_public_buffer(ldns_buffer *sign_buf, ldns_key *current_key)
 		b64rdf = ldns_sign_public_mtl(sign_buf, ldns_key_external_key(current_key));
         break;
 #endif
-	default:
+		default:
 		/* do _you_ know this alg? */
 		printf("unknown algorithm, ");
 		printf("is the one used available on this system?\n");
@@ -386,6 +377,7 @@ ldns_rdf *
 ldns_sign_public_dsa(ldns_buffer *to_sign, DSA *key)
 {
 #ifdef USE_DSA
+	unsigned char md[EVP_MAX_MD_SIZE];
 	unsigned char *sha1_hash;
 	ldns_rdf *sigdata_rdf;
 	ldns_buffer *b64sig;
@@ -401,7 +393,7 @@ ldns_sign_public_dsa(ldns_buffer *to_sign, DSA *key)
 	}
 
 	sha1_hash = SHA1((unsigned char*)ldns_buffer_begin(to_sign),
-				  ldns_buffer_position(to_sign), NULL);
+				  ldns_buffer_position(to_sign), md);
 	if (!sha1_hash) {
 		ldns_buffer_free(b64sig);
 		return NULL;
@@ -493,6 +485,28 @@ ldns_pkey_is_ecdsa(EVP_PKEY* pkey)
 #endif /* splint */
 #endif /* USE_ECDSA */
 
+#ifdef PQC_ALGO_SIGS
+/* Is this an ML-DSA / SLH-DSA key of one of the enabled algorithms? */
+static int
+ldns_pkey_is_pqc(EVP_PKEY *key)
+{
+	return 0
+	#ifdef PQC_ALGO_ML_DSA_44
+		|| EVP_PKEY_is_a(key, PQC_ALGO_ML_DSA_44_SCHEME)
+	#endif
+	#ifdef PQC_ALGO_ML_DSA_65
+		|| EVP_PKEY_is_a(key, PQC_ALGO_ML_DSA_65_SCHEME)
+	#endif
+	#ifdef PQC_ALGO_ML_DSA_87
+		|| EVP_PKEY_is_a(key, PQC_ALGO_ML_DSA_87_SCHEME)	
+	#endif
+	#ifdef PQC_ALGO_SLH_DSA_SHAKE
+		|| EVP_PKEY_is_a(key, PQC_ALGO_SLH_DSA_SHAKE_SCHEME)	
+	#endif			
+	;
+}
+#endif
+
 ldns_rdf *
 ldns_sign_public_evp(ldns_buffer *to_sign,
 				 EVP_PKEY *key,
@@ -513,35 +527,40 @@ ldns_sign_public_evp(ldns_buffer *to_sign,
 
 	/* initializes a signing context */
 	md_type = digest_type;
-	#ifdef USE_ED25519
+#ifdef PQC_ALGO_SIGS
+	if (ldns_pkey_is_pqc(key)) {
+		md_type = NULL;
+	} else
+#endif	
+#ifdef USE_ED25519
 	if(EVP_PKEY_id(key) == NID_ED25519) {
 		/* digest must be NULL for ED25519 sign and verify */
 		md_type = NULL;
 	} else
-	#endif
-	#ifdef USE_ED448
+#endif
+#ifdef USE_ED448
 	if(EVP_PKEY_id(key) == NID_ED448) {
 		md_type = NULL;
 	} else
-	#endif
+#endif
 	if(!md_type) {
 		/* unknown message digest */
 		ldns_buffer_free(b64sig);
 		return NULL;
 	}
 
-	#ifdef HAVE_EVP_MD_CTX_NEW
+#ifdef HAVE_EVP_MD_CTX_NEW
 	ctx = EVP_MD_CTX_new();
-	#else
+#else
 	ctx = (EVP_MD_CTX*)malloc(sizeof(*ctx));
 	if(ctx) EVP_MD_CTX_init(ctx);
-	#endif
+#endif
 	if(!ctx) {
 		ldns_buffer_free(b64sig);
 		return NULL;
 	}
 
-	#if defined(USE_ED25519) || defined(USE_ED448)
+#if defined(USE_ED25519) || defined(USE_ED448) || defined(PQC_ALGO_SIGS)
 	if(md_type == NULL) {
 		/* for these methods we must use the one-shot DigestSign */
 		r = EVP_DigestSignInit(ctx, NULL, md_type, NULL, key);
@@ -555,10 +574,10 @@ ldns_sign_public_evp(ldns_buffer *to_sign,
 			siglen = (unsigned int)siglen_sizet;
 		}
 	} else {
-	#else
+#else
 	r = 0;
 	if(md_type != NULL) {
-	#endif
+#endif
 		r = EVP_SignInit(ctx, md_type);
 		if(r == 1) {
 			r = EVP_SignUpdate(ctx, (unsigned char*)
@@ -578,40 +597,40 @@ ldns_sign_public_evp(ldns_buffer *to_sign,
 
 	/* OpenSSL output is different, convert it */
 	r = 0;
-	#ifdef USE_DSA
-		#ifndef S_SPLINT_S
-		/* unfortunately, OpenSSL output is different from DNS DSA format */
-			# ifdef HAVE_EVP_PKEY_GET_BASE_ID
-			if (EVP_PKEY_get_base_id(key) == EVP_PKEY_DSA) {
-			# elif defined(HAVE_EVP_PKEY_BASE_ID)
-			if (EVP_PKEY_base_id(key) == EVP_PKEY_DSA) {
-			# else
-			if (EVP_PKEY_type(key->type) == EVP_PKEY_DSA) {
-			# endif
-			r = 1;
-			sigdata_rdf = ldns_convert_dsa_rrsig_asn12rdf(b64sig, siglen);
-		}
-		#endif
-	#endif
-	#if defined(USE_ECDSA)
+#ifdef USE_DSA
+#ifndef S_SPLINT_S
+	/* unfortunately, OpenSSL output is different from DNS DSA format */
+# ifdef HAVE_EVP_PKEY_GET_BASE_ID
+	if (EVP_PKEY_get_base_id(key) == EVP_PKEY_DSA) {
+# elif defined(HAVE_EVP_PKEY_BASE_ID)
+	if (EVP_PKEY_base_id(key) == EVP_PKEY_DSA) {
+# else
+	if (EVP_PKEY_type(key->type) == EVP_PKEY_DSA) {
+# endif
+		r = 1;
+		sigdata_rdf = ldns_convert_dsa_rrsig_asn12rdf(b64sig, siglen);
+	}
+#endif
+#endif
+#if defined(USE_ECDSA)
 	if(
-		#ifdef HAVE_EVP_PKEY_GET_BASE_ID
+#  ifdef HAVE_EVP_PKEY_GET_BASE_ID
 		EVP_PKEY_get_base_id(key)
-		#elif defined(HAVE_EVP_PKEY_BASE_ID)
+#  elif defined(HAVE_EVP_PKEY_BASE_ID)
 		EVP_PKEY_base_id(key)
-		#else
+#  else
 		EVP_PKEY_type(key->type)
-		#endif
+#  endif
 		== EVP_PKEY_EC) {
-		#ifdef USE_ECDSA
+#  ifdef USE_ECDSA
                 if(ldns_pkey_is_ecdsa(key)) {
 			r = 1;
 			sigdata_rdf = ldns_convert_ecdsa_rrsig_asn1len2rdf(
 				b64sig, (long)siglen, ldns_pkey_is_ecdsa(key));
 		}
-		#endif /* USE_ECDSA */
+#  endif /* USE_ECDSA */
 	}
-	#endif /* PKEY_EC */
+#endif /* PKEY_EC */
 	if(r == 0) {
 		/* ok output for other types is the same */
 		sigdata_rdf = ldns_rdf_new_frm_data(LDNS_RDF_TYPE_B64, siglen,
@@ -625,6 +644,7 @@ ldns_sign_public_evp(ldns_buffer *to_sign,
 ldns_rdf *
 ldns_sign_public_rsasha1(ldns_buffer *to_sign, RSA *key)
 {
+	unsigned char md[EVP_MAX_MD_SIZE];
 	unsigned char *sha1_hash;
 	unsigned int siglen;
 	ldns_rdf *sigdata_rdf;
@@ -638,7 +658,7 @@ ldns_sign_public_rsasha1(ldns_buffer *to_sign, RSA *key)
 	}
 
 	sha1_hash = SHA1((unsigned char*)ldns_buffer_begin(to_sign),
-				  ldns_buffer_position(to_sign), NULL);
+				  ldns_buffer_position(to_sign), md);
 	if (!sha1_hash) {
 		ldns_buffer_free(b64sig);
 		return NULL;
@@ -661,6 +681,7 @@ ldns_sign_public_rsasha1(ldns_buffer *to_sign, RSA *key)
 ldns_rdf *
 ldns_sign_public_rsamd5(ldns_buffer *to_sign, RSA *key)
 {
+	unsigned char md[EVP_MAX_MD_SIZE];
 	unsigned char *md5_hash;
 	unsigned int siglen;
 	ldns_rdf *sigdata_rdf;
@@ -672,7 +693,7 @@ ldns_sign_public_rsamd5(ldns_buffer *to_sign, RSA *key)
 	}
 
 	md5_hash = MD5((unsigned char*)ldns_buffer_begin(to_sign),
-				ldns_buffer_position(to_sign), NULL);
+				ldns_buffer_position(to_sign), md);
 	if (!md5_hash) {
 		ldns_buffer_free(b64sig);
 		return NULL;
@@ -688,34 +709,6 @@ ldns_sign_public_rsamd5(ldns_buffer *to_sign, RSA *key)
 	return sigdata_rdf;
 }
 #endif /* HAVE_SSL */
-
-#ifdef PQC_ALGO_SIGS 
-ldns_rdf *
-ldns_sign_public_oqs(ldns_buffer *to_sign, oqs_key *key) {
-    OQS_SIG *sig = NULL;
-    ldns_rdf *sigdata_rdf = NULL;
-	uint8_t *oqs_sig = NULL;
-	size_t oqs_sig_len = 0;    
-
-    // Sign the buffer with the scheme
-    sig = OQS_SIG_new(key->alg_id);
-    if (sig == NULL) {
-        return NULL;
-    }
-                                        
-    oqs_sig = malloc(sig->length_signature);
-    OQS_SIG_sign(sig, oqs_sig, &oqs_sig_len,
-        (unsigned char*)ldns_buffer_begin(to_sign),
-        ldns_buffer_position(to_sign), key->sk);
-    OQS_SIG_free(sig);
-
-    sigdata_rdf = ldns_rdf_new_frm_data(LDNS_RDF_TYPE_B64, oqs_sig_len, oqs_sig);
-    free(oqs_sig);
-
-    return sigdata_rdf;
-}
-#endif
-
 
 #ifdef PQC_ALGO_MTL
 /**
@@ -1339,8 +1332,10 @@ ldns_dnssec_zone_create_rrsigs_flg( ldns_dnssec_zone *zone
 	ldns_dnssec_name *cur_name;
 	ldns_dnssec_rrsets *cur_rrset;
 	ldns_dnssec_rrs *cur_rr;
+
 	ldns_rr_list *siglist;
-    size_t i;
+
+	size_t i;
 
 	int on_delegation_point = 0; /* handle partially occluded names */
 
@@ -1351,7 +1346,6 @@ ldns_dnssec_zone_create_rrsigs_flg( ldns_dnssec_zone *zone
 							key_list, i))
 				    );
 	}
-
 	/* TODO: callback to see is list should be signed */
 	/* TODO: remove 'old' signatures from signature list */
 	cur_node = ldns_rbtree_first(zone->names);
@@ -1404,7 +1398,6 @@ ldns_dnssec_zone_create_rrsigs_flg( ldns_dnssec_zone *zone
 							== LDNS_RR_TYPE_NSEC ||
 						ldns_rr_list_type(rr_list) 
 							== LDNS_RR_TYPE_NSEC3) {
-					// Sign with public keys
 					siglist = ldns_sign_public(rr_list, key_list);
 					for (i = 0; i < ldns_rr_list_rr_count(siglist); i++) {
 						if (cur_rrset->signatures) {
@@ -1424,6 +1417,7 @@ ldns_dnssec_zone_create_rrsigs_flg( ldns_dnssec_zone *zone
 					}
 					ldns_rr_list_free(siglist);
 				}
+
 				ldns_rr_list_free(rr_list);
 
 				cur_rrset = cur_rrset->next;
@@ -1463,7 +1457,7 @@ ldns_dnssec_zone_create_rrsigs_flg( ldns_dnssec_zone *zone
 		cur_node = ldns_rbtree_next(cur_node);
 	}
 
-
+	
 #ifdef PQC_ALGO_MTL
 	ldns_dnssec_zone_update_mtl_rrsigs(new_rrs, key_list);
 #endif
@@ -1498,9 +1492,6 @@ ldns_dnssec_zone_update_mtl_rrsigs(ldns_rr_list *new_rrs, ldns_key_list *key_lis
 
             switch(algo) {
 				// Update the MTL based algorithms
-				#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    			case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-				#endif
 				#ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     			case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 				#endif
@@ -1509,9 +1500,6 @@ ldns_dnssec_zone_update_mtl_rrsigs(ldns_rr_list *new_rrs, ldns_key_list *key_lis
 				#endif
 				#ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
     			case LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128:
-				#endif
-				#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    			case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
 				#endif
 				#ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     			case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
@@ -1554,7 +1542,6 @@ ldns_dnssec_zone_update_mtl_rrsigs(ldns_rr_list *new_rrs, ldns_key_list *key_lis
 								}
 
 								if(!full_signature) {
-									ldns_buffer_write_u8(sign_buf, 2);
 									if(mtllib_buffer_initialize(&signature_buffer, mtllib_sign_get_condensed_sig_length(priv_key, mtl_rrsig_id), NULL) != MTLLIB_OK) {
 										return LDNS_STATUS_INTERNAL_ERR;
 									}
@@ -1565,7 +1552,6 @@ ldns_dnssec_zone_update_mtl_rrsigs(ldns_rr_list *new_rrs, ldns_key_list *key_lis
 									ldns_buffer_write(sign_buf, signature_buffer->buffer_data, signature_buffer->buffer_position);
 									mtllib_buffer_free(signature_buffer);
 								} else {
-									ldns_buffer_write_u8(sign_buf, 1);
 									if(mtllib_buffer_initialize(&signature_buffer, mtllib_sign_get_full_sig_length(priv_key, mtl_rrsig_id), NULL) != MTLLIB_OK) {
 										return LDNS_STATUS_INTERNAL_ERR;
 									}

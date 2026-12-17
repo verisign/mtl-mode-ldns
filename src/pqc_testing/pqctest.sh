@@ -170,15 +170,15 @@ clear
 
 declare -a curr_schemes=(ECDSAP256SHA256)
 declare -a mtl_schemes=(
-    Falcon-padded-512-MTL-SHAKE-128
-    ML-DSA-44-MTL-SHAKE-128
-    SLH-DSA-SHA2-128s-MTL-SHA2-128
-    SLH-DSA-SHAKE-128s-MTL-SHAKE-128
+    MTL-ML-DSA-44
+    MTL-ML-DSA-65
+    MTL-ML-DSA-87
+    MTL-SLH-DSA-SHAKE-128s
 )
 declare -a pqc_schemes=(
-    FL_DSA_512
     ML_DSA_44
-    SLH_DSA_PURE_SHA2_128S
+    ML_DSA_65
+    ML_DSA_87
     SLH_DSA_PURE_SHAKE_128S
 )
 

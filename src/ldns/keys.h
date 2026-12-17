@@ -32,6 +32,10 @@
 #include <mtllib/mtl.h>
 #endif
 
+#ifdef PQC_ALGO_SIGS
+#include <openssl/evp.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -59,13 +63,10 @@ enum ldns_enum_algorithm
         LDNS_ECC_GOST           = 12,  /* RFC 5933 */
         LDNS_ECDSAP256SHA256    = 13,  /* RFC 6605 */
         LDNS_ECDSAP384SHA384    = 14,  /* RFC 6605 */
-        LDNS_ED25519            = 15,  /* RFC 8080 */
-        LDNS_ED448              = 16,  /* RFC 8080 */
+	LDNS_ED25519		= 15,  /* RFC 8080 */
+	LDNS_ED448		= 16,  /* RFC 8080 */
 //if optional algorithm enabled in configure.ac/.configure/config.h
 //  set their enum to the algorithm number set
-#ifdef PQC_ALGO_FL_DSA
-        LDNS_FL_DSA_512 = PQC_ALGO_FL_DSA,
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
         LDNS_ML_DSA_44 = PQC_ALGO_ML_DSA_44,
 #endif
@@ -75,15 +76,9 @@ enum ldns_enum_algorithm
 #ifdef PQC_ALGO_ML_DSA_87
         LDNS_ML_DSA_87 = PQC_ALGO_ML_DSA_87,                
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-        LDNS_SLH_DSA_SHA2_128s = PQC_ALGO_SLH_DSA_SHA2,
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
         LDNS_SLH_DSA_SHAKE_128s = PQC_ALGO_SLH_DSA_SHAKE,
 #endif                
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-        LDNS_FL_DSA_512_MTL_SHAKE_128 = PQC_ALGO_FL_DSA_MTL_SHAKE,
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
         LDNS_ML_DSA_44_MTL_SHAKE_128 = PQC_ALGO_ML_DSA_44_MTL_SHAKE,
 #endif
@@ -92,9 +87,6 @@ enum ldns_enum_algorithm
 #endif
 #ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
         LDNS_ML_DSA_87_MTL_SHAKE_128 = PQC_ALGO_ML_DSA_87_MTL_SHAKE,
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-        LDNS_SLH_DSA_SHA2_128s_MTL_SHA2_128 = PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2,
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
         LDNS_SLH_DSA_SHAKE_128s_MTL_SHAKE_128 = PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE,
@@ -122,35 +114,32 @@ typedef enum ldns_enum_hash ldns_hash;
  */
 enum ldns_enum_signing_algorithm
 {
-    LDNS_SIGN_RSAMD5	 = LDNS_RSAMD5,
-    LDNS_SIGN_RSASHA1	 = LDNS_RSASHA1,
+	LDNS_SIGN_RSAMD5	 = LDNS_RSAMD5,
+	LDNS_SIGN_RSASHA1	 = LDNS_RSASHA1,
 #if LDNS_BUILD_CONFIG_USE_DSA
-    LDNS_SIGN_DSA		 = LDNS_DSA,
+	LDNS_SIGN_DSA		 = LDNS_DSA,
 #endif /* LDNS_BUILD_CONFIG_USE_DSA */
-    LDNS_SIGN_RSASHA1_NSEC3  = LDNS_RSASHA1_NSEC3,
-    LDNS_SIGN_RSASHA256	 = LDNS_RSASHA256,
-    LDNS_SIGN_RSASHA512	 = LDNS_RSASHA512,
+	LDNS_SIGN_RSASHA1_NSEC3  = LDNS_RSASHA1_NSEC3,
+	LDNS_SIGN_RSASHA256	 = LDNS_RSASHA256,
+	LDNS_SIGN_RSASHA512	 = LDNS_RSASHA512,
 #if LDNS_BUILD_CONFIG_USE_DSA
-    LDNS_SIGN_DSA_NSEC3	 = LDNS_DSA_NSEC3,
+	LDNS_SIGN_DSA_NSEC3	 = LDNS_DSA_NSEC3,
 #endif /* LDNS_BUILD_CONFIG_USE_DSA */
-    LDNS_SIGN_ECC_GOST       = LDNS_ECC_GOST,
-    LDNS_SIGN_ECDSAP256SHA256 = LDNS_ECDSAP256SHA256,
-    LDNS_SIGN_ECDSAP384SHA384 = LDNS_ECDSAP384SHA384,
+	LDNS_SIGN_ECC_GOST       = LDNS_ECC_GOST,
+        LDNS_SIGN_ECDSAP256SHA256 = LDNS_ECDSAP256SHA256,
+        LDNS_SIGN_ECDSAP384SHA384 = LDNS_ECDSAP384SHA384,
 #if LDNS_BUILD_CONFIG_USE_ED25519
-    LDNS_SIGN_ED25519	 = LDNS_ED25519,
+	LDNS_SIGN_ED25519	 = LDNS_ED25519,
 #endif /* LDNS_BUILD_CONFIG_USE_ED25519 */
 #if LDNS_BUILD_CONFIG_USE_ED448
-    LDNS_SIGN_ED448		 = LDNS_ED448,
+	LDNS_SIGN_ED448		 = LDNS_ED448,
 #endif /* LDNS_BUILD_CONFIG_USE_ED448 */
-    LDNS_SIGN_HMACMD5	 = 157,	/* not official! This type is for TSIG, not DNSSEC */
-    LDNS_SIGN_HMACSHA1	 = 158,	/* not official! This type is for TSIG, not DNSSEC */
-    LDNS_SIGN_HMACSHA256 = 159,  /* ditto */
-    LDNS_SIGN_HMACSHA224 = 162,  /* ditto */
-    LDNS_SIGN_HMACSHA384 = 164,  /* ditto */
+	LDNS_SIGN_HMACMD5	 = 157,	/* not official! This type is for TSIG, not DNSSEC */
+	LDNS_SIGN_HMACSHA1	 = 158,	/* not official! This type is for TSIG, not DNSSEC */
+	LDNS_SIGN_HMACSHA256 = 159,  /* ditto */
+	LDNS_SIGN_HMACSHA224 = 162,  /* ditto */
+	LDNS_SIGN_HMACSHA384 = 164,  /* ditto */
     LDNS_SIGN_HMACSHA512 = 165,  /* ditto */
-#ifdef PQC_ALGO_FL_DSA
-    LDNS_SIGN_FL_DSA_512 = LDNS_FL_DSA_512,
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
     LDNS_SIGN_ML_DSA_44 = LDNS_ML_DSA_44,
 #endif
@@ -160,15 +149,9 @@ enum ldns_enum_signing_algorithm
 #ifdef PQC_ALGO_ML_DSA_87
     LDNS_SIGN_ML_DSA_87 = LDNS_ML_DSA_87,
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-    LDNS_SIGN_SLH_DSA_SHA2_128s = LDNS_SLH_DSA_SHA2_128s,
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
     LDNS_SIGN_SLH_DSA_SHAKE_128s = LDNS_SLH_DSA_SHAKE_128s,
 #endif        
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128 = LDNS_FL_DSA_512_MTL_SHAKE_128,
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
     LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128 = LDNS_ML_DSA_44_MTL_SHAKE_128,
 #endif
@@ -178,9 +161,6 @@ enum ldns_enum_signing_algorithm
 #ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
     LDNS_SIGN_ML_DSA_87_MTL_SHAKE_128 = LDNS_ML_DSA_87_MTL_SHAKE_128,
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128 = LDNS_SLH_DSA_SHA2_128s_MTL_SHA2_128,
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
     LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128 = LDNS_SLH_DSA_SHAKE_128s_MTL_SHAKE_128,
 #endif
@@ -188,42 +168,30 @@ enum ldns_enum_signing_algorithm
 typedef enum ldns_enum_signing_algorithm ldns_signing_algorithm;
 
 //set the algorithm strings and OID
-#ifdef PQC_ALGO_FL_DSA
-    #define PQC_ALGO_FL_DSA_SCHEME "Falcon-512"
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
-    #define PQC_ALGO_ML_DSA_44_SCHEME "ML-DSA-44"
+    #define PQC_ALGO_ML_DSA_44_SCHEME LN_ML_DSA_44
 #endif
 #ifdef PQC_ALGO_ML_DSA_65
-    #define PQC_ALGO_ML_DSA_65_SCHEME "ML-DSA-65"
+    #define PQC_ALGO_ML_DSA_65_SCHEME LN_ML_DSA_65
 #endif
 #ifdef PQC_ALGO_ML_DSA_87
-    #define PQC_ALGO_ML_DSA_87_SCHEME "ML-DSA-87"
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2
-    #define PQC_ALGO_SLH_DSA_SHA2_SCHEME "SLH_DSA_PURE_SHA2_128S"
+    #define PQC_ALGO_ML_DSA_87_SCHEME LN_ML_DSA_87
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
-    #define PQC_ALGO_SLH_DSA_SHAKE_SCHEME "SLH_DSA_PURE_SHAKE_128S"
+    #define PQC_ALGO_SLH_DSA_SHAKE_SCHEME LN_SLH_DSA_SHAKE_128s
 #endif
 // MTL scheme strings
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-    #define PQC_ALGO_FL_DSA_MTL_SHAKE_SCHEME "Falcon-padded-512-MTL-SHAKE-128"
-#endif
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
-    #define PQC_ALGO_ML_DSA_44_MTL_SHAKE_SCHEME "ML-DSA-44-MTL-SHAKE-128"
+    #define PQC_ALGO_ML_DSA_44_MTL_SHAKE_SCHEME "MTL-ML-DSA-44"
 #endif
 #ifdef PQC_ALGO_ML_DSA_65_MTL_SHAKE
-    #define PQC_ALGO_ML_DSA_65_MTL_SHAKE_SCHEME "ML-DSA-65-MTL-SHAKE-192"
+    #define PQC_ALGO_ML_DSA_65_MTL_SHAKE_SCHEME "MTL-ML-DSA-65"
 #endif
 #ifdef PQC_ALGO_ML_DSA_87_MTL_SHAKE
-    #define PQC_ALGO_ML_DSA_87_MTL_SHAKE_SCHEME "ML-DSA-87-MTL-SHAKE-256"
-#endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2
-    #define PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2_SCHEME "SLH-DSA-SHA2-128s-MTL-SHA2-128"
+    #define PQC_ALGO_ML_DSA_87_MTL_SHAKE_SCHEME "MTL-ML-DSA-87"
 #endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
-    #define PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE_SCHEME "SLH-DSA-SHAKE-128s-MTL-SHAKE-128"
+    #define PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE_SCHEME "MTL-SLH-DSA-SHAKE-128s"
 #endif
 
 /**
@@ -237,49 +205,49 @@ typedef enum ldns_enum_signing_algorithm ldns_signing_algorithm;
  * inception date.
  */
 struct ldns_struct_key {
-    ldns_signing_algorithm _alg;
-    /** Whether to use this key when signing */
-    bool _use;
-    /** Storage pointers for the types of keys supported */
-    /* TODO remove unions? */
-    struct {
+	ldns_signing_algorithm _alg;
+	/** Whether to use this key when signing */
+	bool _use;
+	/** Storage pointers for the types of keys supported */
+	/* TODO remove unions? */
+	struct {
 #if LDNS_BUILD_CONFIG_HAVE_SSL
 #ifndef S_SPLINT_S
-        /* The key can be an OpenSSL EVP Key
-         */
-        EVP_PKEY *key;
+		/* The key can be an OpenSSL EVP Key
+		 */
+		EVP_PKEY *key;
 #endif
 #endif /* LDNS_BUILD_CONFIG_HAVE_SSL */
-        /**
-         * The key can be an HMAC key
-         */
-        struct {
-            unsigned char *key;
-            size_t size;
-        } hmac;
-        /** the key structure can also just point to some external
-         *  key data
-         */
-        void *external_key;
-    } _key;
-    /** Depending on the key we can have extra data */
-    union {
+		/**
+		 * The key can be an HMAC key
+		 */
+		struct {
+			unsigned char *key;
+			size_t size;
+		} hmac;
+		/** the key structure can also just point to some external
+		 *  key data
+		 */
+		void *external_key;
+	} _key;
+	/** Depending on the key we can have extra data */
+	union {
                 /** Some values that influence generated signatures */
-        struct {
-            /** The TTL of the rrset that is currently signed */
-            uint32_t orig_ttl;
-            /** The inception date of signatures made with this key. */
-            uint32_t inception;
-            /** The expiration date of signatures made with this key. */
-            uint32_t expiration;
-            /** The keytag of this key. */
-            uint16_t keytag;
-            /** The dnssec key flags as specified in RFC4035, like ZSK and KSK */
-            uint16_t flags;
-        }  dnssec;
-    } _extra;
-    /** Owner name of the key */
-    ldns_rdf *_pubkey_owner;
+		struct {
+			/** The TTL of the rrset that is currently signed */
+			uint32_t orig_ttl;
+			/** The inception date of signatures made with this key. */
+			uint32_t inception;
+			/** The expiration date of signatures made with this key. */
+			uint32_t expiration;
+			/** The keytag of this key. */
+			uint16_t keytag;
+			/** The dnssec key flags as specified in RFC4035, like ZSK and KSK */
+			uint16_t flags;
+		}  dnssec;
+	} _extra;
+	/** Owner name of the key */
+	ldns_rdf *_pubkey_owner;
     char key_filename[2048];
 };
 typedef struct ldns_struct_key ldns_key;
@@ -299,25 +267,13 @@ struct mtl_key_param_set
 typedef struct mtl_key_param_set mtl_key;
 #endif
 
-#ifdef PQC_ALGO_SIGS
-struct oqs_key_param_set
-{
-    uint8_t* sk;
-    uint32_t sk_len;
-    uint8_t* pk;
-    uint32_t pk_len;
-    char* alg_id;
-};
-typedef struct oqs_key_param_set oqs_key;
-#endif
-
 /**
  * Same as rr_list, but now for keys 
  */
 struct ldns_struct_key_list
 {
-    size_t _key_count;
-    ldns_key **_keys;
+	size_t _key_count;
+	ldns_key **_keys;
 };
 typedef struct ldns_struct_key_list ldns_key_list;
 
@@ -342,6 +298,15 @@ ldns_key *ldns_key_new(void);
  * \return a new ldns_key structure with the key
  */
 ldns_key *ldns_key_new_frm_algorithm(ldns_signing_algorithm a, uint16_t size);
+
+#ifdef PQC_ALGO_SIGS
+/**
+ * OpenSSL algorithm name for ML-DSA/SLH-DSA signing algorithms.
+ * \param[in] alg the signing algorithm
+ * \return the name, or NULL if alg is not an ML-DSA/SLH-DSA algorithm
+ */
+const char* ldns_pqc_algorithm_name(ldns_signing_algorithm alg);
+#endif
 
 /**
  * Frees a key based on the algorithm
