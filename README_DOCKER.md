@@ -1,12 +1,12 @@
 # MTL Mode LDNS Zone Signing
-The MTL LDNS docker image is dependent on the MTL Mode base image which consists of MTL Mode (version >= 1.3.0), OpenSSL (version 3.5.0+), and LibOQS (version 0.16.0+).
+The MTL LDNS docker image is dependent on the MTL Mode base image which consists of MTL Mode (version >= 1.3.3) and OpenSSL (version 4.0.0+).
 
-That base image can be built using the MTL repository: (https://github.com/verisign/MTL) using branch 1.3.0
+That base image can be built using the MTL repository: (https://github.com/verisign/MTL) using branch 1.3.3
 
 ## Building
 The MTL LDNS container is build using docker and defaults to enabling several PQC signature schemes and also provides MTL Mode implementations for each of those signature schemes. THese schemes are enabled in the docker/Dockerfile file on line 19 as part of the ./configure command. The examples are built to provide utilities that can be used for key generation, zone signing, and zone verification.
 
-``` ./congiure --with-examples --disable-dane --with-ssl=/usr/local --libdir=/usr/local/lib64 --enable-pqc-algo-fl-dsa --enable-pqc-algo-ml-dsa --enable-pqc-algo-slh-da-sha2 --enable-pqc-algo-slh-dsa-shake --enable-pqc-algo-mayo-1 --enable-pqc-algo-mayo2 --enable-pqc-algo-snova --enable-pqc-algo-mtl ```
+``` ./configure --with-examples --disable-dane --with-ssl=/usr/local --libdir=/usr/local/lib64 --enable-pqc-algo-ml-dsa --enable-pqc-algo-slh-dsa-shake --enable-pqc-algo-mtl ```
 
 The conatiner is built using the compose.yaml file for docker compose:
 ``` docker compose build ```

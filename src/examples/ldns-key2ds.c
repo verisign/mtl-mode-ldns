@@ -42,8 +42,8 @@ is_suitable_dnskey(ldns_rr *rr, int sep_only)
 		return 0;
 	}
 	return !sep_only ||
-		   (ldns_rdf2native_int16(ldns_rr_dnskey_flags(rr)) &
-			LDNS_KEY_SEP_KEY);
+	        (ldns_rdf2native_int16(ldns_rr_dnskey_flags(rr)) &
+	        LDNS_KEY_SEP_KEY);
 }
 
 static ldns_hash
@@ -74,10 +74,6 @@ suitable_hash(ldns_signing_algorithm algorithm)
 	case LDNS_SIGN_ED448:
 		return LDNS_SHA256;
 #endif
-#ifdef PQC_ALGO_FL_DSA
-	case LDNS_SIGN_FL_DSA_512:
-	return LDNS_SHA256;	
-#endif
 #ifdef PQC_ALGO_ML_DSA_44
 	case LDNS_SIGN_ML_DSA_44:
 	return LDNS_SHA256;	
@@ -90,10 +86,6 @@ suitable_hash(ldns_signing_algorithm algorithm)
 	case LDNS_SIGN_ML_DSA_87:
 	return LDNS_SHA256;	
 #endif
-#ifdef PQC_ALGO_SLH_DSA_SHA2 
-	case LDNS_SIGN_SLH_DSA_SHA2_128s:
-	return LDNS_SHA256;	
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE
 	case LDNS_SIGN_SLH_DSA_SHAKE_128s:
 		fprintf(stderr, "ERROR: The default key algorithm's hash (SHAKE) is not supported by current standards. ");
@@ -101,13 +93,6 @@ suitable_hash(ldns_signing_algorithm algorithm)
 		// DNSSEC currently does not define SHAKE but long term perhaps this should be SHAKE?
 		return LDNS_SHA256;	
 #endif
-#ifdef PQC_ALGO_FL_DSA_MTL_SHAKE
-	case LDNS_SIGN_FL_DSA_512_MTL_SHAKE_128:
-		fprintf(stderr, "ERROR: The default key algorithm's hash (SHAKE) is not supported by current standards. ");
-		fprintf(stderr, "Using SHA256 for POC purposes, but long term need to determine if this should be SHAKE.\n");	
-		// DNSSEC currently does not define SHAKE but long term perhaps this should be SHAKE?
-		return LDNS_SHA256;
-#endif  
 #ifdef PQC_ALGO_ML_DSA_44_MTL_SHAKE
 	case LDNS_SIGN_ML_DSA_44_MTL_SHAKE_128:
 		fprintf(stderr, "ERROR: The default key algorithm's hash (SHAKE) is not supported by current standards. ");
@@ -129,10 +114,6 @@ suitable_hash(ldns_signing_algorithm algorithm)
 		// DNSSEC currently does not define SHAKE but long term perhaps this should be SHAKE?
 		return LDNS_SHA256;
 #endif  
-#ifdef PQC_ALGO_SLH_DSA_SHA2_MTL_SHA2 
-	case LDNS_SIGN_SLH_DSA_SHA2_128s_MTL_SHA2_128:
-		return LDNS_SHA256;
-#endif
 #ifdef PQC_ALGO_SLH_DSA_SHAKE_MTL_SHAKE
 	case LDNS_SIGN_SLH_DSA_SHAKE_128s_MTL_SHAKE_128:
 		fprintf(stderr, "ERROR: The default key algorithm's hash (SHAKE) is not supported by current standards. ");
@@ -155,7 +136,7 @@ int main(int argc, char *argv[])
 	ldns_rr *k, *ds;
 	ldns_signing_algorithm alg;
 	ldns_hash h;
-	int similar_hash = 1;
+	int similar_hash=1;
 	char *program = argv[0];
 	int nofile = 0;
 	ldns_rdf *origin = NULL;
@@ -202,7 +183,7 @@ int main(int argc, char *argv[])
 		}
 		if (strcmp(argv[0], "-n") == 0)
 		{
-			nofile = 1;
+			nofile=1;
 		}
 		argv++, argc--;
 	}
@@ -226,7 +207,7 @@ int main(int argc, char *argv[])
 	{
 		result = ldns_rr_new_frm_fp(&k, keyfp, 0, &origin, NULL);
 		while (result == LDNS_STATUS_SYNTAX_ORIGIN ||
-			   result == LDNS_STATUS_SYNTAX_TTL ||
+			result == LDNS_STATUS_SYNTAX_TTL ||
 			   (result == LDNS_STATUS_OK && !is_suitable_dnskey(k, sep_only)))
 		{
 			if (result == LDNS_STATUS_OK)
@@ -248,7 +229,7 @@ int main(int argc, char *argv[])
 
 		owner = ldns_rdf2str(ldns_rr_owner(k));
 		alg = ldns_rdf2native_int8(ldns_rr_dnskey_algorithm(k));
-		if (similar_hash)
+		if(similar_hash)
 			h = suitable_hash(alg);
 
 		ds = ldns_key_rr2ds(k, h);
@@ -262,10 +243,10 @@ int main(int argc, char *argv[])
 
 		/* print the public key RR to .key */
 		dsname = LDNS_XMALLOC(char, strlen(owner) + 16);
-		snprintf(dsname, strlen(owner) + 15, "K%s+%03u+%05u.ds", owner, alg, (unsigned int)ldns_calc_keytag(k));
+		snprintf(dsname, strlen(owner) + 15, "K%s+%03u+%05u.ds", owner, alg, (unsigned int) ldns_calc_keytag(k));
 
 		if (nofile)
-			ldns_rr_print(stdout, ds);
+			ldns_rr_print(stdout,ds);
 		else
 		{
 			dsfp = fopen(dsname, "w");
@@ -278,7 +259,7 @@ int main(int argc, char *argv[])
 			{
 				ldns_rr_print(dsfp, ds);
 				fclose(dsfp);
-				fprintf(stdout, "K%s+%03u+%05u\n", owner, alg, (unsigned int)ldns_calc_keytag(k));
+				fprintf(stdout, "K%s+%03u+%05u\n", owner, alg, (unsigned int) ldns_calc_keytag(k)); 
 			}
 		}
 

@@ -212,6 +212,3 @@
 /wire2host.o
 /zone.lo
 /zone.o
-
-pqc_testing/Kexample*
-pqc_testing/example.com.*
